@@ -872,7 +872,7 @@ func TestGetLocalIPs(t *testing.T) {
 	for _, test := range tests {
 		if test.mockNetInterfaceAddrs != nil {
 			netInterfaceAddrs = test.mockNetInterfaceAddrs
-			go func() {
+			defer func() {
 				netInterfaceAddrs = net.InterfaceAddrs
 			}()
 		}
