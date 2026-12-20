@@ -369,7 +369,7 @@ func TestClients(t *testing.T) {
 
 	clients := broker.Clients()
 
-	require.Equal(t, []*MQTTClient{
+	require.ElementsMatch(t, []*MQTTClient{
 		{
 			ID:              "inline",
 			CleanSession:    false,

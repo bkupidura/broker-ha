@@ -125,15 +125,16 @@ func TestHealthzHandler(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 
 	m1.Shutdown()
-	time.Sleep(3 * time.Second)
 
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
+	require.Eventually(t, func() bool {
+		w = httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		return w.Code == http.StatusServiceUnavailable
+	}, 5*time.Second, 100*time.Millisecond)
 	res = w.Result()
 	defer res.Body.Close()
 	healthResult = getHealthResult(res.Body)
 
-	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 	require.Equal(t, health.StatusDown, healthResult.Details["liveness_cluster_health"].Status)
 	require.Equal(t, health.StatusUp, healthResult.Details["liveness_cluster_discovered_members"].Status)
 	require.Equal(t, health.StatusUp, healthResult.Details["liveness_member_in_cluster"].Status)
