@@ -1,12 +1,14 @@
-FROM golang:1.26-alpine
+FROM golang:1.26-alpine AS build
 
 WORKDIR /go/src/app
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
 
-RUN apk add git
+RUN CGO_ENABLED=0 go build -v -trimpath -o /brokerha .
 
-RUN go build -v .
+FROM gcr.io/distroless/static-debian13:nonroot
 
-RUN apk del git
+COPY --from=build /brokerha /brokerha
 
-CMD ["./brokerha"]
+CMD ["/brokerha"]

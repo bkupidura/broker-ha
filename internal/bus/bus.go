@@ -3,6 +3,7 @@ package bus
 import (
 	"fmt"
 	"log"
+	"maps"
 	"sync"
 )
 
@@ -91,22 +92,33 @@ func (b *Bus) Unsubscribe(channelName, subName string) {
 }
 
 // Publish data to channel.
+// Subscribers are snapshotted under lock, so sending never holds the lock.
+// Buffered subscribers with full channel are skipped.
 func (b *Bus) Publish(channelName string, data interface{}) error {
+	b.mu.Lock()
 	channel, ok := b.channels[channelName]
 	if !ok {
+		b.mu.Unlock()
 		return fmt.Errorf("channel %s dont exists", channelName)
 	}
+	subscribers := maps.Clone(channel.subscribers)
+	b.mu.Unlock()
+
 	e := Event{
 		ChannelName: channelName,
 		Data:        data,
 	}
 
-	for subName, subscriber := range channel.subscribers {
-		if cap(subscriber) > 0 && len(subscriber) >= cap(subscriber) {
-			log.Printf("channel %s for subscriber %s is full, not publishing new messages", channelName, subName)
+	for subName, subscriber := range subscribers {
+		if cap(subscriber) == 0 {
+			subscriber <- e
 			continue
 		}
-		subscriber <- e
+		select {
+		case subscriber <- e:
+		default:
+			log.Printf("channel %s for subscriber %s is full, not publishing new messages", channelName, subName)
+		}
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package bus
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -432,6 +433,32 @@ func TestPublish(t *testing.T) {
 		},
 		{
 			inputSubscribers: func(b *Bus, output chan map[string]int) {
+				s1, err := b.Subscribe("test", "s1", 0)
+				require.Nil(t, err)
+				go func() {
+					r := make(map[string]int)
+					for {
+						select {
+						case e := <-s1:
+							require.Equal(t, "test", e.ChannelName)
+							r["s1"]++
+						case <-time.After(5 * time.Millisecond):
+							output <- r
+							return
+						}
+					}
+				}()
+			},
+			inputPublish: func(b *Bus) {
+				err := b.Publish("test", "test")
+				require.Nil(t, err)
+				err = b.Publish("test", "test")
+				require.Nil(t, err)
+			},
+			expectedOutput: map[string]int{"s1": 2},
+		},
+		{
+			inputSubscribers: func(b *Bus, output chan map[string]int) {
 				ch, err := b.Subscribe("test", "s1", 1024)
 				require.Nil(t, err)
 				go func() {
@@ -465,6 +492,43 @@ func TestPublish(t *testing.T) {
 				}(b)
 			},
 			expectedOutput: map[string]int{"s1": 1, "s2": 1, "s3": 1},
+		},
+		{
+			inputSubscribers: func(b *Bus, output chan map[string]int) {
+				s1, err := b.Subscribe("test", "s1", 1024)
+				require.Nil(t, err)
+				go func() {
+					r := make(map[string]int)
+					for {
+						select {
+						case e := <-s1:
+							require.Equal(t, "test", e.ChannelName)
+							r["s1"]++
+						case <-time.After(5 * time.Millisecond):
+							output <- r
+							return
+						}
+					}
+				}()
+			},
+			inputPublish: func(b *Bus) {
+				done := make(chan struct{})
+				go func() {
+					for i := 0; i < 1000; i++ {
+						subName := fmt.Sprintf("sse%d", i)
+						_, err := b.Subscribe("test", subName, 1)
+						require.Nil(t, err)
+						b.Unsubscribe("test", subName)
+					}
+					close(done)
+				}()
+				for i := 0; i < 1000; i++ {
+					err := b.Publish("test", "test")
+					require.Nil(t, err)
+				}
+				<-done
+			},
+			expectedOutput: map[string]int{"s1": 1000},
 		},
 		{
 			inputSubscribers: func(b *Bus, output chan map[string]int) {
